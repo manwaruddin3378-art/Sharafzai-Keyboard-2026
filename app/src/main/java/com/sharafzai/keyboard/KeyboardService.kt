@@ -1030,7 +1030,7 @@ class KeyboardService : InputMethodService() {
 
         content.addView(languageStrip, rowParams(30))
 
-        content.addView(suggestionContainer, rowParams(26))
+        content.addView(suggestionContainer, rowParams(34))
 
         // Secondary tools stay out of the typing surface; use the main app for settings.
 
@@ -3993,7 +3993,7 @@ class KeyboardService : InputMethodService() {
                 updateSuggestions()
             }
         }
-        parent.addView(control, LinearLayout.LayoutParams(dp(30), dp(26)).apply {
+        parent.addView(control, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
             setMargins(dp(2), 0, dp(2), 0)
         })
     }
@@ -4007,7 +4007,7 @@ class KeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        container.addView(suggestionContent, LinearLayout.LayoutParams(0, dp(26), 1f))
+        container.addView(suggestionContent, LinearLayout.LayoutParams(0, dp(34), 1f))
         val editorType = currentInputEditorInfo?.inputType ?: 0
         val inputClass = editorType and android.text.InputType.TYPE_MASK_CLASS
         val variation = editorType and android.text.InputType.TYPE_MASK_VARIATION
