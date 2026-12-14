@@ -3,6 +3,7 @@ package com.sharafzai.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.content.ClipboardManager
@@ -51,6 +52,7 @@ class KeyboardService : InputMethodService() {
     private var themeIndex = 0
     private var keySizeLevel = 1
     private var suggestionContainer: LinearLayout? = null
+    private val predictionWordCache = mutableMapOf<Int, List<String>>()
     private var emojiPanelVisible = false
     private var quickActionsVisible = false
     private var symbolsPanelVisible = false
@@ -1928,6 +1930,22 @@ class KeyboardService : InputMethodService() {
         clipboardHistoryRegistered = false
     }
 
+    // Honor Android's sensitive-clipboard marker and reject non-text clips.
+    // The label check is a conservative fallback for apps that identify password clips by name.
+    private fun isSensitiveClipboardClip(clip: ClipData): Boolean {
+        val description = clip.description
+        if (!description.hasMimeType("text/plain")) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val markedSensitive = runCatching {
+                description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
+            }.getOrDefault(false)
+            if (markedSensitive) return true
+        }
+        val label = description.label?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        return listOf("password", "passcode", "one-time code", "otp", "پټنوم", "رمز")
+            .any { marker -> label.contains(marker) }
+    }
+
     private fun captureClipboardHistory() {
         val prefs = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
         if (!prefs.getBoolean("clipboardHistoryEnabled", false) || isRestrictedEditorField()) return
@@ -1935,6 +1953,7 @@ class KeyboardService : InputMethodService() {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         }.getOrNull() ?: return
         if (clip.itemCount == 0) return
+        if (isSensitiveClipboardClip(clip)) return
         val copied = runCatching { clip.getItemAt(0).coerceToText(this).toString().trim() }
             .getOrDefault("")
         if (copied.isBlank() || copied.length > 5000) return
@@ -3795,7 +3814,18 @@ class KeyboardService : InputMethodService() {
             MODE_PRIVATE
         ).getStringSet("personalWords_$language", emptySet()).orEmpty()
 
-        val candidates = (offlineWordsFor(language) + personalWords).distinct()
+        val builtInCandidates = predictionWordCache.getOrPut(language) {
+            (offlineWordsFor(language) + builtInDictionaryEntries(language).map { it.first }).distinct()
+        }
+        val hiddenDictionaryWords = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .getStringSet("dictionaryHidden_$language", emptySet()).orEmpty()
+        val personalDictionaryWords = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .getStringSet("dictionaryEntries_$language", emptySet()).orEmpty()
+            .mapNotNull { it.substringBefore("|||").takeIf(String::isNotBlank) }
+        val candidates = (
+            builtInCandidates.filterNot { it in hiddenDictionaryWords } +
+                personalWords + personalDictionaryWords
+            ).distinct()
         val normalizedCurrent = normalizeSuggestionText(currentWord)
         val prefixMatches = candidates.filter { word ->
             val normalizedWord = normalizeSuggestionText(word)
@@ -3931,10 +3961,42 @@ class KeyboardService : InputMethodService() {
         )
     }
 
+    private fun addCursorNavigationControl(
+        parent: LinearLayout,
+        symbol: String,
+        description: String,
+        keyCode: Int
+    ) {
+        val control = TextView(this).apply {
+            text = symbol
+            contentDescription = description
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            textSize = 17f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (themeIndex == 1) Color.WHITE else Color.rgb(38, 45, 55))
+            background = roundedBackground(theme.keyColors[0], dp(7))
+            setOnClickListener {
+                if (currentInputConnection == null) return@setOnClickListener
+                sendKey(keyCode)
+                updateSuggestions()
+            }
+        }
+        parent.addView(control, LinearLayout.LayoutParams(dp(30), dp(26)).apply {
+            setMargins(dp(2), 0, dp(2), 0)
+        })
+    }
+
     private fun updateSuggestions() {
         val container = suggestionContainer ?: return
 
         container.removeAllViews()
+        addCursorNavigationControl(container, "←", "کرسر یو ځای چپ لوري ته انتقال", KeyEvent.KEYCODE_DPAD_LEFT)
+        val suggestionContent = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        container.addView(suggestionContent, LinearLayout.LayoutParams(0, dp(26), 1f))
         val editorType = currentInputEditorInfo?.inputType ?: 0
         val inputClass = editorType and android.text.InputType.TYPE_MASK_CLASS
         val variation = editorType and android.text.InputType.TYPE_MASK_VARIATION
@@ -3954,7 +4016,10 @@ class KeyboardService : InputMethodService() {
         // Never inspect surrounding text or show personalized content in protected editors.
         if (isTextPassword || isNumericPassword || isUriField || suppressSuggestions ||
             noPersonalizedLearning || inputClass != android.text.InputType.TYPE_CLASS_TEXT
-        ) return
+        ) {
+            addCursorNavigationControl(container, "→", "کرسر یو ځای ښي لوري ته انتقال", KeyEvent.KEYCODE_DPAD_RIGHT)
+            return
+        }
 
         val savedEmail = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE).getString("preferredEmail", "").orEmpty()
         val isEmailField = variation in setOf(
@@ -3962,14 +4027,16 @@ class KeyboardService : InputMethodService() {
             android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
         )
         if (isEmailField) {
-            if (savedEmail.isBlank()) return
-            val emailChip = TextView(this).apply {
+            if (savedEmail.isNotBlank()) {
+                val emailChip = TextView(this).apply {
                 text = "✉ $savedEmail"; textSize = 14f; gravity = Gravity.CENTER
                 setTextColor(if (themeIndex == 1) Color.WHITE else Color.rgb(38,45,55))
                 setPadding(dp(10), dp(3), dp(10), dp(3)); background = roundedBackground(theme.keyColors[0], dp(8))
                 setOnClickListener { currentInputConnection?.commitText(savedEmail, 1); updateSuggestions() }
             }
-            container.addView(emailChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(30)))
+                suggestionContent.addView(emailChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(30)))
+            }
+            addCursorNavigationControl(container, "→", "کرسر یو ځای ښي لوري ته انتقال", KeyEvent.KEYCODE_DPAD_RIGHT)
             return
         }
         // Clipboard content is accessed only after the user opens the clipboard panel.
@@ -4021,8 +4088,9 @@ class KeyboardService : InputMethodService() {
                 1f
             )
 
-            container.addView(suggestion, params)
+            suggestionContent.addView(suggestion, params)
         }
+        addCursorNavigationControl(container, "→", "کرسر یو ځای ښي لوري ته انتقال", KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     private fun deletePreviousWord() {
