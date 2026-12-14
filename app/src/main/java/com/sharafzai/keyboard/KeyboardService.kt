@@ -1167,7 +1167,24 @@ class KeyboardService : InputMethodService() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val swatches = mutableListOf<TextView>()
-        val rows = mutableListOf<LinearLayout>()
+
+        fun updatePaletteSelection() {
+            swatches.forEachIndexed { index, swatch ->
+                val selected = index == themeIndex
+                val selectedTheme = themes[index]
+                swatch.text = if (selected) "✓" else ""
+                swatch.setTextColor(if (index <= 1) Color.WHITE else Color.DKGRAY)
+                swatch.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(9).toFloat()
+                    setColor(selectedTheme.background)
+                    setStroke(
+                        dp(if (selected) 3 else 1),
+                        if (selected) selectedTheme.accent else selectedTheme.border
+                    )
+                }
+            }
+        }
 
         themes.indices.chunked(4).forEach { indices ->
             val row = LinearLayout(this).apply {
@@ -1212,25 +1229,6 @@ class KeyboardService : InputMethodService() {
                 row.addView(item)
             }
             palette.addView(row, LinearLayout.LayoutParams(-1, dp(76)))
-            rows.add(row)
-        }
-
-        fun updatePaletteSelection() {
-            swatches.forEachIndexed { index, swatch ->
-                val selected = index == themeIndex
-                val selectedTheme = themes[index]
-                swatch.text = if (selected) "✓" else ""
-                swatch.setTextColor(if (index <= 1) Color.WHITE else Color.DKGRAY)
-                swatch.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(9).toFloat()
-                    setColor(selectedTheme.background)
-                    setStroke(
-                        dp(if (selected) 3 else 1),
-                        if (selected) selectedTheme.accent else selectedTheme.border
-                    )
-                }
-            }
         }
 
         val scroll = ScrollView(this).apply {
