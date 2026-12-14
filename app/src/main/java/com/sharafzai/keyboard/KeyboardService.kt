@@ -1153,11 +1153,11 @@ class KeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
         }
         addSpecial(rightZone, if (language == 2) "," else "،", 0.8f, 44) {
-            currentInputConnection?.commitText(if (language == 2) ", " else "، ", 1)
+            currentInputConnection?.commitText(if (language == 2) "," else "،", 1)
             updateSuggestions()
         }
         addSpecial(rightZone, ".", 0.8f, 44) {
-            currentInputConnection?.commitText(". ", 1)
+            currentInputConnection?.commitText(".", 1)
             updateSuggestions()
         }
         addSpecial(rightZone, "⌫", 1.65f, 44) { deletePreviousCharacter() }
