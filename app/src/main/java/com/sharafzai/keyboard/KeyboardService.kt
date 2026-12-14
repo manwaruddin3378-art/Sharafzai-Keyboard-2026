@@ -4206,7 +4206,9 @@ class KeyboardService : InputMethodService() {
             return
         }
         if (enabled) {
+            keySpeechLanguage = -1
             ensureKeySpeechEngine()
+            if (keySpeechInitialized && configureKeySpeechLanguage()) flushPendingKeySpeech()
             Toast.makeText(
                 this,
                 "د تورو غږیز لوستل فعال شول. د موبایل د غږ کچه هم وګورئ.",
@@ -4214,6 +4216,7 @@ class KeyboardService : InputMethodService() {
             ).show()
         } else {
             keySpeechTts?.stop()
+            keySpeechLanguage = -1
             pendingKeySpeech.clear()
             Toast.makeText(this, "د تورو غږیز لوستل بند شول", Toast.LENGTH_SHORT).show()
         }
@@ -4236,6 +4239,8 @@ class KeyboardService : InputMethodService() {
                     keySpeechInitialized = false
                     pendingKeySpeech.clear()
                     keySpeechEnabled = false
+                    keySpeechTts?.shutdown()
+                    keySpeechTts = null
                     getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
                         .edit().putBoolean("keySpeechEnabled", false).apply()
                     Toast.makeText(
@@ -4256,6 +4261,8 @@ class KeyboardService : InputMethodService() {
             keySpeechInitialized = false
             pendingKeySpeech.clear()
             keySpeechEnabled = false
+            keySpeechTts?.shutdown()
+            keySpeechTts = null
             getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
                 .edit().putBoolean("keySpeechEnabled", false).apply()
             Log.w("SUNDUS_TTS", "Text-to-speech engine could not be created", error)
@@ -4315,8 +4322,10 @@ class KeyboardService : InputMethodService() {
             if (pendingKeySpeech.size < 12) pendingKeySpeech.add(character)
             return
         }
-        if (!keySpeechReady || keySpeechLanguage != language) {
+        if (keySpeechLanguage != language) {
             if (!configureKeySpeechLanguage()) return
+        } else if (!keySpeechReady) {
+            return
         }
         speakKeyCharacterNow(character)
     }
