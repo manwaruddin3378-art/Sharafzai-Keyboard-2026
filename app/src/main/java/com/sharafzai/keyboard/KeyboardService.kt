@@ -79,6 +79,24 @@ class KeyboardService : InputMethodService() {
             if (isInputViewShown) refreshKeyboard()
         }
     }
+    private val settingsRestoredReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val prefs = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            language = prefs.getInt("language", 0).coerceIn(0, 3)
+            themeIndex = prefs.getInt("themeIndex", 0).coerceIn(0, themes.size - 1)
+            keySizeLevel = prefs.getInt("keySizeLevel", 2).coerceIn(0, 4)
+            fontStyleIndex = prefs.getInt("fontStyleIndex", 0).coerceIn(0, 2)
+            numberRowEnabled = prefs.getBoolean("numberRowEnabled", false)
+            nativeDigitsEnabled = prefs.getBoolean("nativeDigitsEnabled", true)
+            autoTextEnabled = prefs.getBoolean("autoTextEnabled", true)
+            hapticEnabled = prefs.getBoolean("hapticEnabled", true)
+            soundEnabled = prefs.getBoolean("soundEnabled", false)
+            keyPreviewEnabled = prefs.getBoolean("keyPreviewEnabled", true)
+            syncClipboardHistoryListener()
+            notifyDhikrSettingsChanged()
+            if (isInputViewShown) refreshKeyboard()
+        }
+    }
     private val restoreKeyboardReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             Log.e("SUNDUS_IME_LIFECYCLE", "Standalone editor closed; restoring keyboard")
@@ -238,6 +256,12 @@ class KeyboardService : InputMethodService() {
         } else {
             registerReceiver(dhikrSettingsReceiver, dhikrFilter)
         }
+        val restoredSettingsFilter = IntentFilter("com.sharafzai.keyboard.ACTION_SETTINGS_RESTORED")
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(settingsRestoredReceiver, restoredSettingsFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(settingsRestoredReceiver, restoredSettingsFilter)
+        }
         // Upgrade the earlier short rotation interval to the requested ten-second default.
         if (prefs.getInt("dhikrIntervalMs", 10000) == 4300) {
             prefs.edit().putInt("dhikrIntervalMs", 10000).apply()
@@ -253,6 +277,7 @@ class KeyboardService : InputMethodService() {
         stopDhikrOverlay()
         runCatching { unregisterReceiver(voiceReceiver) }
         runCatching { unregisterReceiver(dhikrSettingsReceiver) }
+        runCatching { unregisterReceiver(settingsRestoredReceiver) }
         runCatching { unregisterReceiver(restoreKeyboardReceiver) }
         unregisterClipboardHistoryListener()
         super.onDestroy()
