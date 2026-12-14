@@ -74,6 +74,18 @@ class KeyboardFeatureAuditTest {
     fun keyboardPanelsLanguagesAndCoreActionsAreReachable() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
+        val packageInfo = instrumentation.targetContext.packageManager.getPackageInfo(
+            packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        assertFalse(
+            "SUNDUS must not request INTERNET permission",
+            packageInfo.requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET)
+        )
+        assertFalse(
+            "Private keyboard data must not be included in Android backups",
+            instrumentation.targetContext.applicationInfo.allowBackup
+        )
         val enableResult = device.executeShellCommand("ime enable $packageName/.KeyboardService")
         val setResult = device.executeShellCommand("ime set $packageName/.KeyboardService")
         Log.e("SUNDUS_IME_DIAG", "enable=[" + enableResult + "] set=[" + setResult + "] list=[" + device.executeShellCommand("ime list -s") + "] default=[" + device.executeShellCommand("settings get secure default_input_method") + "]")
