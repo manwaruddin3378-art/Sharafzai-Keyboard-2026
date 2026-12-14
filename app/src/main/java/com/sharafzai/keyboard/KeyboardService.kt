@@ -107,7 +107,7 @@ class KeyboardService : InputMethodService() {
                 pendingKeySpeech.clear()
             }
             syncClipboardHistoryListener()
-            notifyDhikrSettingsChanged()
+            stopDhikrOverlay()
             if (isInputViewShown) refreshKeyboard()
         }
     }
@@ -1285,7 +1285,7 @@ class KeyboardService : InputMethodService() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(palette, ScrollView.LayoutParams(-1, -2))
+            addView(palette, FrameLayout.LayoutParams(-1, -2))
         }
         updatePaletteSelection()
 
