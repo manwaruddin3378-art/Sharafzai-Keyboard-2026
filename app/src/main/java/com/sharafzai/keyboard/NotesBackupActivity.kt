@@ -45,7 +45,7 @@ class NotesBackupActivity : Activity() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
-            putExtra(Intent.EXTRA_TITLE, "SUNDUS-Notes-Backup.json")
+            putExtra(Intent.EXTRA_TITLE, "SUNDUS-Full-Backup.json")
         }
         startActivityForResult(intent, REQUEST_CREATE)
     }
@@ -87,7 +87,7 @@ class NotesBackupActivity : Activity() {
                 output.write(root.toString(2).toByteArray(Charsets.UTF_8))
                 output.flush()
             } ?: throw IllegalStateException("د ټاکل شوي فایل لیکل ممکن نه شول")
-            finishWithMessage("د نوټونو بیک‌اپ په بریالیتوب صادر شو")
+            finishWithMessage("بشپړ بیک‌اپ په بریالیتوب صادر شو")
         } catch (error: Exception) {
             finishWithMessage("بیک‌اپ صادر نه شو: ${error.message ?: "نامعلومه ستونزه"}")
         }
