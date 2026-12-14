@@ -56,10 +56,10 @@ class NotesActivity : Activity() {
         val root = base("زما نوټس")
         val actions = LinearLayout(this)
         actions.addView(btn("نوی نوټ") { editor(null) }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        actions.addView(btn("نسخه صادرول") {
+        actions.addView(btn("بیک‌اپ صادرول") {
             startActivity(Intent(this, NotesBackupActivity::class.java).putExtra(NotesBackupActivity.EXTRA_MODE, NotesBackupActivity.MODE_EXPORT))
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        actions.addView(btn("نسخه واردول") {
+        actions.addView(btn("بیک‌اپ واردول") {
             startActivity(Intent(this, NotesBackupActivity::class.java).putExtra(NotesBackupActivity.EXTRA_MODE, NotesBackupActivity.MODE_IMPORT))
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(actions)
