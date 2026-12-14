@@ -73,7 +73,9 @@ class KeyboardService : InputMethodService() {
     private var keySpeechEnabled = false
     private var keySpeechTts: TextToSpeech? = null
     private var keySpeechReady = false
+    private var keySpeechInitialized = false
     private var keySpeechLanguage = -1
+    private val pendingKeySpeech = mutableListOf<String>()
     private var lastUnsupportedSpeechLanguage = -1
     private var pendingVoiceText = ""
     private var restoreKeyboardPending = false
@@ -4207,6 +4209,7 @@ class KeyboardService : InputMethodService() {
             ).show()
         } else {
             keySpeechTts?.stop()
+            pendingKeySpeech.clear()
             Toast.makeText(this, "د تورو غږیز لوستل بند شول", Toast.LENGTH_SHORT).show()
         }
         refreshKeyboard()
@@ -4225,6 +4228,8 @@ class KeyboardService : InputMethodService() {
             keySpeechTts = TextToSpeech(applicationContext) { status ->
                 if (status != TextToSpeech.SUCCESS) {
                     keySpeechReady = false
+                    keySpeechInitialized = false
+                    pendingKeySpeech.clear()
                     keySpeechEnabled = false
                     getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
                         .edit().putBoolean("keySpeechEnabled", false).apply()
@@ -4236,11 +4241,15 @@ class KeyboardService : InputMethodService() {
                     refreshKeyboard()
                     return@TextToSpeech
                 }
+                keySpeechInitialized = true
                 keySpeechTts?.setSpeechRate(1.0f)
-                configureKeySpeechLanguage()
+                if (configureKeySpeechLanguage()) flushPendingKeySpeech()
+                else pendingKeySpeech.clear()
             }
         } catch (error: Exception) {
             keySpeechReady = false
+            keySpeechInitialized = false
+            pendingKeySpeech.clear()
             keySpeechEnabled = false
             getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
                 .edit().putBoolean("keySpeechEnabled", false).apply()
@@ -4251,6 +4260,7 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun configureKeySpeechLanguage(): Boolean {
+        if (!keySpeechInitialized) return false
         val engine = keySpeechTts ?: return false
         val locale = speechLocaleForKeyboard()
         val availability = runCatching { engine.isLanguageAvailable(locale) }
@@ -4296,10 +4306,25 @@ class KeyboardService : InputMethodService() {
     private fun speakKeyCharacter(character: String) {
         if (!keySpeechEnabled || character.isBlank()) return
         ensureKeySpeechEngine()
-        val engine = keySpeechTts ?: return
+        if (!keySpeechInitialized) {
+            if (pendingKeySpeech.size < 12) pendingKeySpeech.add(character)
+            return
+        }
         if (!keySpeechReady || keySpeechLanguage != language) {
             if (!configureKeySpeechLanguage()) return
         }
+        speakKeyCharacterNow(character)
+    }
+
+    private fun flushPendingKeySpeech() {
+        if (!keySpeechEnabled || !keySpeechReady || pendingKeySpeech.isEmpty()) return
+        val queued = pendingKeySpeech.toList()
+        pendingKeySpeech.clear()
+        queued.forEach { speakKeyCharacterNow(it) }
+    }
+
+    private fun speakKeyCharacterNow(character: String) {
+        val engine = keySpeechTts ?: return
         runCatching {
             engine.speak(
                 character,
