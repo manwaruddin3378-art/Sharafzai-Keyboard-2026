@@ -158,8 +158,8 @@ class KeyboardSmokeTest {
         device.findObject(By.text("ساتل")).click()
         device.waitForIdle()
 
-        // Personal dictionary editor has been removed; confirm ordinary keyboard remains
-        // available after the supported Email settings Activity closes.
+        // The personal dictionary manager is available from keyboard settings
+        // and must restore the ordinary letter keyboard when its Activity closes.
         device.waitForIdle()
         SystemClock.sleep(350)
         val quickToolsAfterEmail = device.findObject(By.text("•••"))
@@ -170,10 +170,14 @@ class KeyboardSmokeTest {
         assertNotNull("Settings shortcut did not return after Email settings", settingsAfterEmail)
         settingsAfterEmail!!.click()
         assertNotNull("Settings panel did not reopen after Email settings", device.wait(Until.findObject(By.text("د سندس کیبورډ تنظیمات")), 3_000))
-        assertNull("Removed personal dictionary entry point is still visible", device.findObject(By.text("شخصي قاموس")))
-        assertNull("Removed add-word entry point is still visible", device.findObject(By.text("کلمه اضافه")))
-        device.findObject(By.text("تنظیمات بندول")).click()
-        device.waitForIdle()
+        val personalDictionary = device.wait(Until.findObject(By.text("شخصي قاموس")), 3_000)
+        assertNotNull("Personal dictionary entry point is missing", personalDictionary)
+        personalDictionary!!.click()
+        assertNotNull("Personal dictionary manager did not open", device.wait(Until.findObject(By.text("＋ نوې کلمه او مانا")), 5_000))
+        val closeDictionary = device.wait(Until.findObject(By.text("بندول")), 3_000)
+        assertNotNull("Personal dictionary close action was not displayed", closeDictionary)
+        closeDictionary!!.click()
+        assertNotNull("Letter keyboard did not return after closing personal dictionary", device.wait(Until.findObject(By.text("ض")), 5_000))
 
         // Closing settings returns to the compact keyboard toolbar. Reopen quick
         // tools and settings before looking for the AutoText shortcut.
