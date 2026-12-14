@@ -160,7 +160,7 @@ class NotesBackupActivity : Activity() {
             }
             finishWithMessage("بیک‌اپ وارد شو؛ $restoredDetails بېرته خوندي شول")
         } catch (error: Exception) {
-            finishWithMessage("بیک‌اپ وارد نه شو؛ اوسني نوټونه مو بدل نه شول. ${error.message ?: ""}")
+            finishWithMessage("بیک‌اپ وارد نه شو؛ د اوسنیو معلوماتو د ساتنې هڅه وشوه. ${error.message ?: ""}")
         }
     }
 
