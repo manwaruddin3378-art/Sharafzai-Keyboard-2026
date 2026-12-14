@@ -1330,8 +1330,13 @@ class KeyboardService : InputMethodService() {
         }
         parent.addView(soundRow, rowParams(41))
 
-        // Personal dictionary editor is temporarily removed because opening its
-        // standalone Activity can leave the Android IME window hidden on return.
+        // The personal dictionary uses the same standalone text-entry Activity
+        // and IME-restore lifecycle already used by AutoText and Email settings.
+        val dictionaryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addSpecial(dictionaryRow, "شخصي قاموس", 1.0f, 38) { showPersonalDictionaryEditor() }
+        addSpecial(dictionaryRow, "کلمه اضافه", 1.0f, 38) { addCurrentWordToDictionary() }
+        parent.addView(dictionaryRow, rowParams(41))
+
         val emailRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addSpecial(emailRow, "ایمیل تنظیم", 1.0f, 38) { showEmailSetup() }
         parent.addView(emailRow, rowParams(41))
