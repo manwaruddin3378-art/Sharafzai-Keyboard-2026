@@ -1955,6 +1955,38 @@ class KeyboardService : InputMethodService() {
         addSpecial(actionRow, "نوټس", 0.7f, 36) { showNotesWindow() }
         parent.addView(actionRow, rowParams(39))
 
+        val clipboardEnabled = prefs.getBoolean("clipboardHistoryEnabled", false)
+        val clipboardHistory = readClipboardHistory()
+        val clipboardRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addSpecial(
+            clipboardRow,
+            if (clipboardEnabled) "کاپي تاریخچه: فعاله" else "کاپي تاریخچه: بنده",
+            1f,
+            35
+        ) { setClipboardHistoryEnabled(!clipboardEnabled) }
+        addSpecial(clipboardRow, "کاپي شوي متنونه: ${clipboardHistory.size}", 1f, 35) {
+            openClipboardHistory()
+        }
+        parent.addView(clipboardRow, rowParams(37))
+
+        val clipboardClearRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addSpecial(clipboardClearRow, "د کاپي تاریخچه پاکول", 1f, 32) {
+            if (readClipboardHistory().isEmpty()) {
+                Toast.makeText(this, "د پاکولو لپاره تاریخچه نشته", Toast.LENGTH_SHORT).show()
+            } else {
+                ImeDialogBuilder()
+                    .setTitle("د کاپي تاریخچه پاکه شي؟")
+                    .setMessage("ټول خوندي شوي کاپي متنونه به له دې موبایل څخه حذف شي.")
+                    .setNegativeButton("نه", null)
+                    .setPositiveButton("هو، پاکول") { _, _ ->
+                        if (writeClipboardHistory(emptyList())) refreshKeyboard()
+                        else Toast.makeText(this, "تاریخچه پاکه نه شوه", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+        }
+        parent.addView(clipboardClearRow, rowParams(34))
+
         val savedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addSpecial(savedRow, "خوندي شوي متنونه: ${favorites.size}", 1f, 34) {
             if (favorites.isEmpty()) {
