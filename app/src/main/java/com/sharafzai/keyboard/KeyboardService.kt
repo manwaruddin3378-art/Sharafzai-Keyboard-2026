@@ -70,6 +70,9 @@ class KeyboardService : InputMethodService() {
     private var keyPreviewEnabled = true
     private var pendingVoiceText = ""
     private var restoreKeyboardPending = false
+    private var clipboardHistoryRegistered = false
+    private val clipboardHistoryListener =
+        ClipboardManager.OnPrimaryClipChangedListener { captureClipboardHistory() }
     private val dhikrSettingsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             stopDhikrOverlay()
@@ -194,7 +197,7 @@ class KeyboardService : InputMethodService() {
             MODE_PRIVATE
         )
 
-        // Remove legacy clipboard history from older builds; ordinary copied text is never archived.
+        // Remove obsolete legacy keys. New clipboard history is opt-in and stored locally.
         prefs.edit().apply {
             (0 until 8).forEach { remove("clipboardHistory_$it") }
         }.apply()
@@ -216,6 +219,7 @@ class KeyboardService : InputMethodService() {
         hapticEnabled = prefs.getBoolean("hapticEnabled", true)
         soundEnabled = prefs.getBoolean("soundEnabled", false)
         keyPreviewEnabled = prefs.getBoolean("keyPreviewEnabled", true)
+        syncClipboardHistoryListener()
         val voiceFilter = IntentFilter(VoiceInputActivity.ACTION_VOICE_TEXT)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(voiceReceiver, voiceFilter, Context.RECEIVER_NOT_EXPORTED)
@@ -250,6 +254,7 @@ class KeyboardService : InputMethodService() {
         runCatching { unregisterReceiver(voiceReceiver) }
         runCatching { unregisterReceiver(dhikrSettingsReceiver) }
         runCatching { unregisterReceiver(restoreKeyboardReceiver) }
+        unregisterClipboardHistoryListener()
         super.onDestroy()
     }
 
@@ -1820,6 +1825,108 @@ class KeyboardService : InputMethodService() {
             refreshKeyboard()
         }
         parent.addView(pageNav, rowParams(34))
+    }
+
+    private fun readClipboardHistory(): List<String> {
+        val raw = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .getString("clipboardHistoryV2", "[]").orEmpty()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optString(index).takeIf { it.isNotBlank() }
+            }.distinct().take(30)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeClipboardHistory(items: List<String>): Boolean {
+        val array = JSONArray()
+        items.take(30).forEach { array.put(it) }
+        return getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .edit().putString("clipboardHistoryV2", array.toString()).commit()
+    }
+
+    private fun syncClipboardHistoryListener() {
+        val enabled = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .getBoolean("clipboardHistoryEnabled", false)
+        val manager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        if (enabled && !clipboardHistoryRegistered) {
+            runCatching {
+                manager.addPrimaryClipChangedListener(clipboardHistoryListener)
+                clipboardHistoryRegistered = true
+            }.onFailure { Log.w("SUNDUS_CLIPBOARD", "Clipboard history listener could not be registered", it) }
+        } else if (!enabled) {
+            unregisterClipboardHistoryListener()
+        }
+    }
+
+    private fun unregisterClipboardHistoryListener() {
+        if (!clipboardHistoryRegistered) return
+        runCatching {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                .removePrimaryClipChangedListener(clipboardHistoryListener)
+        }
+        clipboardHistoryRegistered = false
+    }
+
+    private fun captureClipboardHistory() {
+        val prefs = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+        if (!prefs.getBoolean("clipboardHistoryEnabled", false) || isRestrictedEditorField()) return
+        val clip = runCatching {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        }.getOrNull() ?: return
+        if (clip.itemCount == 0) return
+        val copied = runCatching { clip.getItemAt(0).coerceToText(this).toString().trim() }
+            .getOrDefault("")
+        if (copied.isBlank() || copied.length > 5000) return
+        val updated = readClipboardHistory().toMutableList()
+        updated.remove(copied)
+        updated.add(0, copied)
+        if (!writeClipboardHistory(updated)) {
+            Log.w("SUNDUS_CLIPBOARD", "Clipboard history could not be saved")
+        }
+    }
+
+    private fun setClipboardHistoryEnabled(enabled: Boolean) {
+        val saved = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .edit().putBoolean("clipboardHistoryEnabled", enabled).commit()
+        if (!saved) {
+            Toast.makeText(this, "د کلیپ‌بورډ تنظیم خوندي نه شو", Toast.LENGTH_LONG).show()
+            return
+        }
+        syncClipboardHistoryListener()
+        Toast.makeText(
+            this,
+            if (enabled) "د کاپي تاریخچه فعاله شوه؛ متنونه یوازې په همدې موبایل کې ساتل کېږي."
+            else "د کاپي تاریخچه بنده شوه؛ پخواني خوندي متنونه نه حذف کېږي.",
+            Toast.LENGTH_LONG
+        ).show()
+        refreshKeyboard()
+    }
+
+    private fun openClipboardHistory() {
+        val items = readClipboardHistory()
+        if (items.isEmpty()) {
+            Toast.makeText(this, "د کاپي تاریخچه تشه ده.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ImeDialogBuilder().setTitle("د کاپي شوو متنونو تاریخچه")
+            .setItems(items.toTypedArray()) { _, index ->
+                val selected = items[index]
+                ImeDialogBuilder().setTitle("کاپي شوی متن").setMessage(selected)
+                    .setPositiveButton("داخلول") { _, _ ->
+                        currentInputConnection?.commitText(selected, 1)
+                        updateSuggestions()
+                    }
+                    .setNeutralButton("حذف") { _, _ ->
+                        val updated = readClipboardHistory().filterNot { it == selected }
+                        if (writeClipboardHistory(updated)) refreshKeyboard()
+                        else Toast.makeText(this, "متن له تاریخچې حذف نه شو", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("بند", null)
+                    .show()
+            }
+            .setNegativeButton("بند", null)
+            .show()
     }
 
     private fun addSavedTextsPanel(parent: LinearLayout) {
