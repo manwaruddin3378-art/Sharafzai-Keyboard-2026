@@ -97,7 +97,13 @@ class KeyboardFeatureAuditTest {
         assertTrue("Symbols categories missing", device.wait(Until.hasObject(By.text("اعراب")), 3_000))
         tap(device, "اسلامي")
         tap(device, "ﷺ")
-        assertTrue("Islamic symbol did not insert", editor.text.contains("ﷺ"))
+        tap(device, "ؓ")
+        tap(device, "ؒ")
+        tap(device, "ؑ")
+        tap(device, "ؐ")
+        assertTrue("Islamic honorific glyphs did not insert", editor.text.contains("ﷺ") &&
+            editor.text.contains("ؓ") && editor.text.contains("ؒ") &&
+            editor.text.contains("ؑ") && editor.text.contains("ؐ"))
         tap(device, "ABC")
 
         // Emoji panel and its Islamic category.
