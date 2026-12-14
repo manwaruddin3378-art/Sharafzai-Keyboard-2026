@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.Bundle
 import android.content.pm.PackageManager
 import android.widget.EditText
 import android.util.Log
@@ -158,6 +159,22 @@ class KeyboardFeatureAuditTest {
         assertTrue("Copied text was not added to local clipboard history", device.wait(
             Until.hasObject(By.text("کاپي شوي متنونه: 1")), 3_000
         ))
+
+        // Android's sensitive-clipboard marker must prevent password-like text from
+        // being copied into SUNDUS's opt-in local history.
+        val sensitiveClip = ClipData.newPlainText("SUNDUS password", "SUNDUS private clipboard value")
+        sensitiveClip.description.extras = Bundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(sensitiveClip)
+        device.waitForIdle()
+        val savedClipboardHistory = instrumentation.targetContext
+            .getSharedPreferences("SharafzaiSettings", 0)
+            .getString("clipboardHistoryV2", "[]").orEmpty()
+        assertFalse(
+            "Sensitive clipboard content was saved to local history",
+            savedClipboardHistory.contains("SUNDUS private clipboard value")
+        )
         tap(device, "کاپي شوي متنونه: 1")
         assertTrue("Clipboard history item was not displayed", device.wait(
             Until.hasObject(By.text("SUNDUS clipboard history test")), 3_000
@@ -212,6 +229,74 @@ class KeyboardFeatureAuditTest {
             "Recognized speech was not committed into the active editor",
             device.wait(Until.hasObject(By.textContains("غږیز ازمایښت")), 3_000) ||
                 editor.text.contains("غږیز ازمایښت")
+        )
+    }
+
+    @Test
+    fun cursorControlsAndOfflinePredictionsWorkAcrossAllLanguages() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        device.executeShellCommand("ime enable $packageName/.KeyboardService")
+        device.executeShellCommand("ime set $packageName/.KeyboardService")
+        val editor = launchEditor(instrumentation, device)
+
+        // Visible cursor controls must move the insertion point without changing text.
+        tap(device, "English")
+        instrumentation.runOnMainSync {
+            editor.setText("ab")
+            editor.setSelection(editor.text.length)
+        }
+        val cursorLeft = device.wait(
+            Until.findObject(By.desc("کرسر یو ځای چپ لوري ته انتقال")),
+            3_000
+        )
+        assertNotNull("Visible left cursor control is missing", cursorLeft)
+        cursorLeft!!.click()
+        tap(device, "q")
+        assertTrue(
+            "Left cursor control did not move the insertion point",
+            editor.text.toString() == "aqb"
+        )
+
+        fun resetEditor() {
+            instrumentation.runOnMainSync {
+                editor.setText("")
+                editor.setSelection(0)
+            }
+            device.waitForIdle()
+        }
+
+        // Predictions must use the offline dictionary for Pashto, Dari, Arabic and English.
+        resetEditor()
+        tap(device, "پښتو")
+        "پوه".forEach { tap(device, it.toString()) }
+        assertTrue(
+            "Pashto offline dictionary suggestion was not shown",
+            device.wait(Until.hasObject(By.text("پوهنتون")), 3_000)
+        )
+
+        resetEditor()
+        tap(device, "دري")
+        "دانش".forEach { tap(device, it.toString()) }
+        assertTrue(
+            "Dari offline dictionary suggestion was not shown",
+            device.wait(Until.hasObject(By.text("دانشگاه")), 3_000)
+        )
+
+        resetEditor()
+        tap(device, "عربي")
+        "القر".forEach { tap(device, it.toString()) }
+        assertTrue(
+            "Arabic offline dictionary suggestion was not shown",
+            device.wait(Until.hasObject(By.text("القرآن")), 3_000)
+        )
+
+        resetEditor()
+        tap(device, "English")
+        "key".forEach { tap(device, it.toString()) }
+        assertTrue(
+            "English offline dictionary suggestion was not shown",
+            device.wait(Until.hasObject(By.text("keyboard")), 3_000)
         )
     }
 
