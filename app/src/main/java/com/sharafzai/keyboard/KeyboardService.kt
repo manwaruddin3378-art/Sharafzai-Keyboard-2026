@@ -3455,6 +3455,9 @@ class KeyboardService : InputMethodService() {
                             dismissAlternatePopup()
                             if (alternateLongPress && alternatePending.isNotEmpty()) {
                                 currentInputConnection?.commitText(alternatePending, 1)
+                                if (keySpeechEnabled && alternatePending.any { it.isLetter() } && !isRestrictedEditorField()) {
+                                    speakKeyCharacter(alternatePending)
+                                }
                                 updateSuggestions()
                             } else {
                                 commitKeyTap(spec, frame)
