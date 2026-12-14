@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, "release/1.8", "work/sundus-keyboard-1.8-fixes", "feature/key-letter-speech-accessibility"]
+    branches: [main, "release/1.8", "work/sundus-keyboard-1.8-fixes", "feature/key-letter-speech-accessibility", "feature/cursor-privacy-prediction"]
   workflow_dispatch:
 
 jobs:
@@ -140,6 +140,7 @@ jobs:
             adb shell settings put secure show_ime_with_hard_keyboard 1
 
             gradle --stop
+            timeout 600s gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sharafzai.keyboard.KeyboardFeatureAuditTest
             timeout 600s gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.sharafzai.keyboard.KeyboardLayoutSmokeTest
 
       - name: Upload Android test reports
