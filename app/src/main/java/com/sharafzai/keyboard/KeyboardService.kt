@@ -2600,6 +2600,33 @@ class KeyboardService : InputMethodService() {
         )
     }
 
+    // Commit a selected phrase as a completed editor update. Some editors defer
+    // repainting text inserted from an IME panel until the next focus/window change.
+    // Batch the insertion, finish any composing text, then request an immediate
+    // cursor update so the editor can refresh while the keyboard remains open.
+    private fun commitSelectedPhrase(phrase: String): Boolean {
+        if (isRestrictedEditorField()) return false
+        val connection = currentInputConnection ?: return false
+        var batchStarted = false
+        val committed = try {
+            batchStarted = runCatching { connection.beginBatchEdit() }.getOrDefault(false)
+            runCatching { connection.commitText(phrase + " ", 1) }.getOrDefault(false)
+        } finally {
+            if (batchStarted) {
+                runCatching { connection.endBatchEdit() }
+            }
+        }
+        if (committed) {
+            runCatching { connection.finishComposingText() }
+            runCatching {
+                connection.requestCursorUpdates(
+                    android.view.inputmethod.InputConnection.CURSOR_UPDATE_IMMEDIATE
+                )
+            }
+        }
+        return committed
+    }
+
     private fun addPhrasePanel(parent: LinearLayout) {
         val categories = listOf("اسلامي", "پښتو", "عربي", "English", "دري")
         val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -3012,13 +3039,16 @@ class KeyboardService : InputMethodService() {
                         dp(7)
                     )
                     setOnClickListener {
-                        val inserted = runCatching {
-                            currentInputConnection?.commitText(phrase + " ", 1) ?: false
-                        }.getOrDefault(false)
+                        val inserted = commitSelectedPhrase(phrase)
                         if (inserted) {
                             phrasePanelVisible = false
-                            refreshKeyboard()
-                            updateSuggestions()
+                            // Let the host editor process the committed text before
+                            // replacing the IME panel; rebuilding the input view in
+                            // the same click callback can delay the editor repaint.
+                            handler.post {
+                                refreshKeyboard()
+                                updateSuggestions()
+                            }
                         } else {
                             Toast.makeText(this@KeyboardService, "جمله داخل متن کې نه شوه زیاتېدای", Toast.LENGTH_SHORT).show()
                         }
