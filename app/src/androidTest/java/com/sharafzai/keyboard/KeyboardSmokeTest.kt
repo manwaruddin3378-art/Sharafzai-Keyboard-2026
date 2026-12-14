@@ -372,6 +372,19 @@ class KeyboardSmokeTest {
             expectedPhrase + " ",
             activeEditor.text.toString()
         )
+        // Verify the host editor's visible accessibility node has refreshed while
+        // the IME remains on screen, rather than only checking the backing EditText
+        // after the keyboard is dismissed or focus changes.
+        val visibleEditor = device.wait(Until.findObject(By.clazz(EditText::class.java)), 3_000)
+        assertNotNull("The text editor disappeared while the keyboard remained open", visibleEditor)
+        assertTrue(
+            "The selected phrase was not visible in the editor while the keyboard remained open",
+            visibleEditor!!.text.contains(expectedPhrase)
+        )
+        assertTrue(
+            "The keyboard window closed before the editor visibly refreshed",
+            device.hasObject(By.textContains("SUNDUS"))
+        )
         assertNotNull(
             "Ordinary keyboard keys did not return after inserting a phrase",
             device.wait(Until.findObject(By.text("ض")), 5_000)
