@@ -3042,8 +3042,13 @@ class KeyboardService : InputMethodService() {
                         val inserted = commitSelectedPhrase(phrase)
                         if (inserted) {
                             phrasePanelVisible = false
-                            refreshKeyboard()
-                            updateSuggestions()
+                            // Let the host editor process the committed text before
+                            // replacing the IME panel; rebuilding the input view in
+                            // the same click callback can delay the editor repaint.
+                            handler.post {
+                                refreshKeyboard()
+                                updateSuggestions()
+                            }
                         } else {
                             Toast.makeText(this@KeyboardService, "جمله داخل متن کې نه شوه زیاتېدای", Toast.LENGTH_SHORT).show()
                         }
