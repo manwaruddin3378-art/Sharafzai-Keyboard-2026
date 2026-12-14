@@ -11,8 +11,8 @@ android {
         applicationId = "com.sharafzai.keyboard"
         minSdk = 21
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.9.3" // Islamic honorifics and multilingual phrase expansion
+        versionCode = 24
+        versionName = "1.9.4" // Cursor navigation, privacy safeguards, and expanded offline predictions
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
