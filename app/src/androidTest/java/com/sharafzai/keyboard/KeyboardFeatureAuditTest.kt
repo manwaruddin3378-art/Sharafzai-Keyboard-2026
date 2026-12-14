@@ -123,6 +123,10 @@ class KeyboardFeatureAuditTest {
         // Settings panel and its number-row switch.
         tap(device, "⚙")
         assertTrue("Settings panel did not open", device.wait(Until.hasObject(By.text("د سندس کیبورډ تنظیمات")), 3_000))
+        val speechEnabled = device.findObject(By.text("د تورو غږیز لوستل: فعال"))
+        val speechDisabled = device.findObject(By.text("د تورو غږیز لوستل: بند"))
+        assertTrue("Spoken-letter accessibility toggle is missing", speechEnabled != null || speechDisabled != null)
+        assertNotNull("Spoken-letter test action is missing", device.findObject(By.text("د غږ لوستلو ازموینه")))
         val visibleNumbers = device.findObject(By.text("شمېرې: ښکاره"))
         val hiddenNumbers = device.findObject(By.text("شمېرې: پټې"))
         assertTrue("Number-row setting missing", visibleNumbers != null || hiddenNumbers != null)
