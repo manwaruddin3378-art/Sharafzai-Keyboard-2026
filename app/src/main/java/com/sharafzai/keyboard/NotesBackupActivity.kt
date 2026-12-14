@@ -11,9 +11,9 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * SAF-based export/import for the private SUNDUS notes store.
- * Export creates a portable JSON file. Import validates the entire file before
- * replacing anything and preserves the current store as a recovery backup.
+ * SAF-based export/import for SUNDUS notes and personal keyboard data.
+ * Export creates a portable JSON file. Import validates the complete file before
+ * replacing data and preserves the current notes and settings for recovery.
  */
 class NotesBackupActivity : Activity() {
 
