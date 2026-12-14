@@ -171,7 +171,7 @@ class NotesBackupActivity : Activity() {
             "autoTextEnabled", "hapticEnabled", "soundEnabled", "keyPreviewEnabled",
             "autoLearnWords", "dhikrEnabled", "dhikrFontSize", "dhikrIntervalMs",
             "dhikrPosition", "preferredEmail", "savedPhrases", "clipboardFavorites",
-            "clipboardHistoryEnabled", "clipboardHistoryV2", "keyboardNotesV1"
+            "clipboardHistoryEnabled", "clipboardHistoryV2", "keyboardNotesV1", "keySpeechEnabled"
         )
         return key in exactKeys ||
             Regex("(personalWords|dictionaryEntries|dictionaryHidden|autoText)_\\d+").matches(key) ||
