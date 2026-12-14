@@ -78,9 +78,10 @@ class NotesBackupActivity : Activity() {
         try {
             val notes = readCurrentNotes()
             val root = JSONObject()
-                .put("format", "SUNDUS_NOTES_BACKUP")
-                .put("version", 1)
+                .put("format", "SUNDUS_FULL_BACKUP")
+                .put("version", 2)
                 .put("exportedAt", System.currentTimeMillis())
+                .put("preferences", encodePreferences())
                 .put("notes", notes)
             contentResolver.openOutputStream(uri, "wt")?.use { output ->
                 output.write(root.toString(2).toByteArray(Charsets.UTF_8))
@@ -110,8 +111,15 @@ class NotesBackupActivity : Activity() {
 
             // Fully parse and validate before touching the current notes.
             val root = JSONObject(String(bytes, Charsets.UTF_8))
-            require(root.optString("format") == "SUNDUS_NOTES_BACKUP") { "دا د SUNDUS د نوټونو بیک‌اپ نه دی" }
-            require(root.optInt("version") == 1) { "د بیک‌اپ نسخه نه پېژندل کېږي" }
+            val format = root.optString("format")
+            val version = root.optInt("version")
+            val isFullBackup = format == "SUNDUS_FULL_BACKUP" && version == 2
+            val isLegacyNotesBackup = format == "SUNDUS_NOTES_BACKUP" && version == 1
+            require(isFullBackup || isLegacyNotesBackup) { "د SUNDUS د بیک‌اپ بڼه یا نسخه نه پېژندل کېږي" }
+            // Parse and validate all personal settings before changing any stored data.
+            val incomingPreferences = if (isFullBackup) {
+                decodePreferences(root.getJSONObject("preferences"))
+            } else null
             val array = root.getJSONArray("notes")
             require(array.length() <= 10_000) { "په فایل کې د نوټونو شمېر له ټاکلي حد زیات دی" }
             val ids = HashSet<Long>()
@@ -125,17 +133,129 @@ class NotesBackupActivity : Activity() {
                 require(body.isNotBlank() && body.length <= MAX_NOTE_CHARS) { "د یوه نوټ متن تش یا له ۱۰۰ زره تورو زیات دی" }
             }
 
-            // Keep a byte-for-byte recovery copy of the current store before replacement.
-            if (notesFile.baseFile.exists()) {
-                val current = notesFile.openRead().use { it.readBytes() }
-                writeAtomic(backupFile, current)
-            }
-            val incoming = root.getJSONArray("notes").toString().toByteArray(Charsets.UTF_8)
+            // Keep a byte-for-byte recovery copy of the current notes before replacement.
+            val previousNotes = if (notesFile.baseFile.exists()) {
+                notesFile.openRead().use { it.readBytes() }
+            } else null
+            if (previousNotes != null) writeAtomic(backupFile, previousNotes)
+
+            val incoming = array.toString().toByteArray(Charsets.UTF_8)
             writeAtomic(notesFile, incoming)
-            finishWithMessage("بیک‌اپ وارد شو؛ ${array.length()} نوټونه بېرته خوندي شول")
+
+            if (incomingPreferences != null) {
+                val preferences = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+                val previousPreferences = preferences.all.filterKeys { isBackupPreferenceKey(it) }
+                if (!replaceBackupPreferences(incomingPreferences)) {
+                    if (previousNotes != null) writeAtomic(notesFile, previousNotes) else notesFile.delete()
+                    replaceBackupPreferences(previousPreferences)
+                    throw IllegalStateException("شخصي تنظیمات خوندي نه شوې؛ پخواني معلومات بېرته وساتل شول")
+                }
+                sendBroadcast(Intent("com.sharafzai.keyboard.ACTION_SETTINGS_RESTORED").setPackage(packageName))
+            }
+
+            val restoredDetails = if (incomingPreferences == null) {
+                "${array.length()} نوټونه"
+            } else {
+                "${array.length()} نوټونه او ${incomingPreferences.size} شخصي تنظیمات/ډاټا"
+            }
+            finishWithMessage("بیک‌اپ وارد شو؛ $restoredDetails بېرته خوندي شول")
         } catch (error: Exception) {
             finishWithMessage("بیک‌اپ وارد نه شو؛ اوسني نوټونه مو بدل نه شول. ${error.message ?: ""}")
         }
+    }
+
+    private fun isBackupPreferenceKey(key: String): Boolean {
+        val exactKeys = setOf(
+            "language", "themeIndex", "keySizeLevel", "fontStyleIndex",
+            "compactLayoutApplied", "numberRowEnabled", "nativeDigitsEnabled",
+            "autoTextEnabled", "hapticEnabled", "soundEnabled", "keyPreviewEnabled",
+            "autoLearnWords", "dhikrEnabled", "dhikrFontSize", "dhikrIntervalMs",
+            "dhikrPosition", "preferredEmail", "savedPhrases", "clipboardFavorites",
+            "clipboardHistoryEnabled", "clipboardHistoryV2", "keyboardNotesV1"
+        )
+        return key in exactKeys ||
+            Regex("(personalWords|dictionaryEntries|dictionaryHidden|autoText)_\\d+").matches(key) ||
+            Regex("translationPairs_\\d+_\\d+").matches(key) ||
+            Regex("notesDraft(Title|Body)_.+").matches(key)
+    }
+
+    private fun encodePreferences(): JSONObject {
+        val encoded = JSONObject()
+        val all = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE).all
+        all.forEach { (key, value) ->
+            if (!isBackupPreferenceKey(key)) return@forEach
+            val entry = JSONObject()
+            when (value) {
+                is String -> entry.put("type", "string").put("value", value)
+                is Boolean -> entry.put("type", "boolean").put("value", value)
+                is Int -> entry.put("type", "int").put("value", value)
+                is Long -> entry.put("type", "long").put("value", value)
+                is Float -> entry.put("type", "float").put("value", value.toDouble())
+                is Set<*> -> {
+                    val values = value.filterIsInstance<String>()
+                    if (values.size != value.size) return@forEach
+                    val array = JSONArray()
+                    values.forEach { array.put(it) }
+                    entry.put("type", "stringSet").put("value", array)
+                }
+                else -> return@forEach
+            }
+            encoded.put(key, entry)
+        }
+        return encoded
+    }
+
+    private fun decodePreferences(encoded: JSONObject): Map<String, Any> {
+        require(encoded.length() <= 500) { "په بیک‌اپ کې د تنظیماتو شمېر له ټاکلي حد زیات دی" }
+        val decoded = linkedMapOf<String, Any>()
+        val keys = encoded.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            require(isBackupPreferenceKey(key)) { "په بیک‌اپ کې نامعتبر تنظیم وموندل شو" }
+            val entry = encoded.getJSONObject(key)
+            val value = entry.get("value")
+            decoded[key] = when (entry.getString("type")) {
+                "string" -> (value as? String)?.also {
+                    require(it.length <= 1_000_000) { "په بیک‌اپ کې یو متن له ټاکلي حد زیات دی" }
+                } ?: throw IllegalArgumentException("د تنظیم متن ناسمه بڼه لري")
+                "boolean" -> value as? Boolean
+                    ?: throw IllegalArgumentException("د تنظیم Boolean بڼه ناسمه ده")
+                "int" -> entry.getInt("value")
+                "long" -> entry.getLong("value")
+                "float" -> entry.getDouble("value").toFloat()
+                "stringSet" -> {
+                    val array = entry.getJSONArray("value")
+                    require(array.length() <= 10_000) { "په بیک‌اپ کې د کلمو شمېر له ټاکلي حد زیات دی" }
+                    val values = HashSet<String>()
+                    for (i in 0 until array.length()) {
+                        val item = array.getString(i)
+                        require(item.length <= 10_000) { "په بیک‌اپ کې یو ثبت شوی متن ډېر اوږد دی" }
+                        values.add(item)
+                    }
+                    values
+                }
+                else -> throw IllegalArgumentException("د تنظیم ډول نه پېژندل کېږي")
+            }
+        }
+        return decoded
+    }
+
+    private fun replaceBackupPreferences(values: Map<String, Any>): Boolean {
+        val preferences = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+        val editor = preferences.edit()
+        preferences.all.keys.filter { isBackupPreferenceKey(it) }.forEach { editor.remove(it) }
+        values.forEach { (key, value) ->
+            if (!isBackupPreferenceKey(key)) return@forEach
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toMutableSet())
+            }
+        }
+        return editor.commit()
     }
 
     private fun readCurrentNotes(): JSONArray {
