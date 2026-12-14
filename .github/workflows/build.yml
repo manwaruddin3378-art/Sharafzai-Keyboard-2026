@@ -7,7 +7,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, "release/1.8", "work/sundus-keyboard-1.8-fixes", "feature/key-letter-speech-accessibility", "feature/cursor-privacy-prediction"]
+    branches: [main, "release/1.8", "work/sundus-keyboard-1.8-fixes", "feature/key-letter-speech-accessibility", "feature/cursor-privacy-prediction", "fix/phrase-insertion-refresh-2026-12-14"]
   workflow_dispatch:
 
 jobs:
