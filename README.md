@@ -36,7 +36,7 @@ SUNDUS یوازې د Android لپاره یو څوژبی، آفلاین او د �
 ## تخنیکي معلومات
 
 - Application ID: com.sharafzai.keyboard
-- Version: 1.9.4 (versionCode 24)
+- Version: 1.9.5 (versionCode 25)
 - Minimum Android: API 21 (Android 5.0)
 - Target Android: API 36 (Android 16)
 - د ازمایښتي APK جوړول د GitHub Actions له لارې په اتومات ډول کېږي؛ د لاسلیک شوي Release APK جوړول یوازې هغه وخت فعالېږي چې د پروژې خصوصي Keystore او اړوند Secrets په GitHub کې تنظیم شوي وي.
