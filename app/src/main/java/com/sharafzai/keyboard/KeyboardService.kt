@@ -2014,6 +2014,10 @@ class KeyboardService : InputMethodService() {
 
         val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addSpecial(actionRow, "انتخاب شوی متن خوندي کول", 1.35f, 36) {
+            if (isRestrictedEditorField()) {
+                Toast.makeText(this, "په پټنوم او ځانګړو خانو کې د متن خوندي کول بند دي.", Toast.LENGTH_LONG).show()
+                return@addSpecial
+            }
             val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty().trim()
             if (selected.isEmpty()) {
                 Toast.makeText(this, "لومړی متن انتخاب کړئ", Toast.LENGTH_SHORT).show()
@@ -2430,11 +2434,18 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun saveCurrentTextAsPhrase() {
+        if (isRestrictedEditorField()) {
+            Toast.makeText(this, "په پټنوم او ځانګړو خانو کې د متن خوندي کول بند دي.", Toast.LENGTH_LONG).show()
+            return
+        }
         val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        val clipboardText = if (clipboard.hasPrimaryClip() && clipboard.primaryClip!!.itemCount > 0) {
-            clipboard.primaryClip!!.getItemAt(0).coerceToText(this).toString()
-        } else ""
+        val clipboardClip = if (clipboard.hasPrimaryClip()) clipboard.primaryClip else null
+        val clipboardText = clipboardClip
+            ?.takeIf { it.itemCount > 0 && !isSensitiveClipboardClip(it) }
+            ?.let { clip ->
+                runCatching { clip.getItemAt(0).coerceToText(this).toString() }.getOrDefault("")
+            }.orEmpty()
         val phrase = selected.ifBlank { clipboardText }.trim()
         if (phrase.isBlank()) {
             Toast.makeText(this, "لومړی متن انتخاب یا کاپي کړئ", Toast.LENGTH_SHORT).show()
