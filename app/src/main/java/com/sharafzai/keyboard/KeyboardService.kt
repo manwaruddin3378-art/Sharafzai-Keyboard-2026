@@ -102,7 +102,10 @@ class KeyboardService : InputMethodService() {
             soundEnabled = prefs.getBoolean("soundEnabled", false)
             keyPreviewEnabled = prefs.getBoolean("keyPreviewEnabled", true)
             keySpeechEnabled = prefs.getBoolean("keySpeechEnabled", false)
-            if (keySpeechEnabled) ensureKeySpeechEngine()
+            if (keySpeechEnabled) ensureKeySpeechEngine() else {
+                keySpeechTts?.stop()
+                pendingKeySpeech.clear()
+            }
             syncClipboardHistoryListener()
             notifyDhikrSettingsChanged()
             if (isInputViewShown) refreshKeyboard()
@@ -297,6 +300,8 @@ class KeyboardService : InputMethodService() {
         keySpeechTts?.shutdown()
         keySpeechTts = null
         keySpeechReady = false
+        keySpeechInitialized = false
+        pendingKeySpeech.clear()
         super.onDestroy()
     }
 
