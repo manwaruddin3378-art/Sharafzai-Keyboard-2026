@@ -14,6 +14,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,6 +77,18 @@ class KeyboardFeatureAuditTest {
         val setResult = device.executeShellCommand("ime set $packageName/.KeyboardService")
         Log.e("SUNDUS_IME_DIAG", "enable=[" + enableResult + "] set=[" + setResult + "] list=[" + device.executeShellCommand("ime list -s") + "] default=[" + device.executeShellCommand("settings get secure default_input_method") + "]")
         val editor = launchEditor(instrumentation, device)
+
+        // Each letter must be reachable by TalkBack as a named, activatable key.
+        val accessibleLetters = device.findObjects(
+            By.desc(Pattern.compile("^(حرف|Letter) .+"))
+        )
+        assertTrue("Letter keys are not exposed to Android screen readers", accessibleLetters.isNotEmpty())
+        val textBeforeAccessibleTap = editor.text.toString()
+        accessibleLetters.first().click()
+        assertTrue(
+            "Activating a letter through accessibility did not type it",
+            editor.text.toString().length > textBeforeAccessibleTap.length
+        )
 
         // All four language layouts insert their expected characters.
         tap(device, "پښتو")
