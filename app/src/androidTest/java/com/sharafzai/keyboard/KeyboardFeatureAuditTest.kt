@@ -3,6 +3,8 @@ package com.sharafzai.keyboard
 import android.Manifest
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.widget.EditText
 import android.util.Log
@@ -130,6 +132,23 @@ class KeyboardFeatureAuditTest {
         // Clipboard, quick phrases, AutoText, offline translation, search, and dictionary.
         tap(device, "📋")
         assertTrue("Clipboard actions did not open", device.wait(Until.hasObject(By.text("کاپي")), 3_000))
+        val historyToggle = device.wait(Until.findObject(By.text("کاپي تاریخچه: بنده")), 3_000)
+        assertNotNull("Clipboard history should be opt-in and initially disabled", historyToggle)
+        historyToggle!!.click()
+        assertNotNull("Clipboard history did not enable", device.wait(Until.findObject(By.text("کاپي تاریخچه: فعاله")), 3_000))
+        val clipboard = instrumentation.targetContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("SUNDUS test", "SUNDUS clipboard history test"))
+        assertTrue("Copied text was not added to local clipboard history", device.wait(
+            Until.hasObject(By.text("کاپي شوي متنونه: 1")), 3_000
+        ))
+        tap(device, "کاپي شوي متنونه: 1")
+        assertTrue("Clipboard history item was not displayed", device.wait(
+            Until.hasObject(By.text("SUNDUS clipboard history test")), 3_000
+        ))
+        tap(device, "بند")
+        val disableHistory = device.wait(Until.findObject(By.text("کاپي تاریخچه: فعاله")), 3_000)
+        assertNotNull("Clipboard history toggle disappeared", disableHistory)
+        disableHistory!!.click()
         tap(device, "بندول")
 
         val phraseButton = device.wait(Until.findObject(By.textContains("جملې")), 3_000)
