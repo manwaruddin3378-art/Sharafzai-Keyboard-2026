@@ -1159,14 +1159,89 @@ class KeyboardService : InputMethodService() {
             "سندس ځانګړی", "لاجوردي شپه", "شنه زمرد", "ګلابي سپوږمۍ", "شاهي ارغواني",
             "د صحرا لمر", "یخي آبي", "مروارید", "تور شفق"
         )
+
+        // A visual 4-column palette. The dialog stays open so users can compare
+        // colors and switch repeatedly; each tap applies and saves immediately.
+        val palette = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val swatches = mutableListOf<TextView>()
+        val rows = mutableListOf<LinearLayout>()
+
+        themes.indices.chunked(4).forEach { indices ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            indices.forEach { index ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(3), dp(4), dp(3), dp(4))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val swatch = TextView(this).apply {
+                    gravity = Gravity.CENTER
+                    textSize = 18f
+                    typeface = Typeface.DEFAULT_BOLD
+                    contentDescription = names[index]
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+                }
+                val label = TextView(this).apply {
+                    text = names[index]
+                    textSize = 10.5f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setTextColor(Color.DKGRAY)
+                    setPadding(0, dp(3), 0, 0)
+                }
+                item.addView(swatch)
+                item.addView(label, LinearLayout.LayoutParams(-1, dp(22)))
+                item.layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                item.setOnClickListener {
+                    themeIndex = index
+                    saveSettings()
+                    refreshKeyboard()
+                    updatePaletteSelection()
+                }
+                swatches.add(swatch)
+                row.addView(item)
+            }
+            palette.addView(row, LinearLayout.LayoutParams(-1, dp(76)))
+            rows.add(row)
+        }
+
+        fun updatePaletteSelection() {
+            swatches.forEachIndexed { index, swatch ->
+                val selected = index == themeIndex
+                val selectedTheme = themes[index]
+                swatch.text = if (selected) "✓" else ""
+                swatch.setTextColor(if (index <= 1) Color.WHITE else Color.DKGRAY)
+                swatch.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(9).toFloat()
+                    setColor(selectedTheme.background)
+                    setStroke(
+                        dp(if (selected) 3 else 1),
+                        if (selected) selectedTheme.accent else selectedTheme.border
+                    )
+                }
+            }
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(palette, ScrollView.LayoutParams(-1, -2))
+        }
+        updatePaletteSelection()
+
         ImeDialogBuilder()
             .setTitle("د سندس رنګونه")
-            .setSingleChoiceItems(names.toTypedArray(), themeIndex) { dialog, which ->
-                themeIndex = which.coerceIn(themes.indices)
-                saveSettings()
-                dialog.dismiss()
-                refreshKeyboard()
-            }
+            .setView(scroll)
             .setNegativeButton("بند", null)
             .show()
     }
@@ -1211,9 +1286,7 @@ class KeyboardService : InputMethodService() {
         val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val themeNames = listOf("سندس اصلي", "شپه", "سمندري", "زرغون", "بنفش", "ګلابي", "طلایي", "یاقوتي", "فیروزه", "لاجوردي", "زمردي", "سپوږمۍ", "لمر", "آسماني", "باراني", "ځنګل", "ګلستان", "مرجاني", "ارغواني", "نقره", "برونزي", "شفق", "یخ", "اور", "شګه", "کاکاو", "نعنا", "لیمو", "انګور", "ګلاب", "مرجان", "دود", "شاهي", "مخمل", "کریستال", "سپین زر", "تور الماس", "زمرد شپه", "طلایي شفق", "سندس ځانګړی", "لاجوردي شپه", "شنه زمرد", "ګلابي سپوږمۍ", "شاهي ارغواني", "د صحرا لمر", "یخي آبي", "مروارید", "تور شفق")
         addSpecial(themeRow, "رنګ: ${themeNames[themeIndex]}", 1.8f, 38) {
-            themeIndex = (themeIndex + 1) % themes.size
-            saveSettings()
-            refreshKeyboard()
+            showThemePicker()
         }
         parent.addView(themeRow, rowParams(41))
 
