@@ -3318,6 +3318,17 @@ class KeyboardService : InputMethodService() {
             frame.elevation = dp(3).toFloat()
 
             if (spec.normal.length == 1 && spec.normal[0].isLetter()) {
+                // Expose every letter as a real TalkBack-focusable/clickable key.
+                // Accessibility activation uses the same safe insertion and optional
+                // spoken-letter path as a normal finger tap.
+                frame.contentDescription = if (language == 2) {
+                    "Letter $value"
+                } else {
+                    "حرف $value"
+                }
+                frame.isFocusable = true
+                frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                frame.setOnClickListener { commitKeyTap(spec, frame) }
                 glideKeys.add(GlideKey(frame, spec.normal))
                 var downRawX = 0f
                 var downRawY = 0f
@@ -3401,7 +3412,9 @@ class KeyboardService : InputMethodService() {
                                 updateSuggestions()
                                 true
                             } else {
-                                commitKeyTap(spec, frame)
+                                // Route touch activation through performClick so Android
+                                // emits the same accessibility click event used by TalkBack.
+                                pressedView.performClick()
                                 true
                             }
                         }
