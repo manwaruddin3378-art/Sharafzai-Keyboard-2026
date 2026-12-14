@@ -54,6 +54,12 @@ class NotesActivity : Activity() {
     }
     private fun manager() {
         val root = base("زما نوټس")
+        root.addView(TextView(this).apply {
+            text = "بیک‌اپ کې نوټونه، شخصي قاموس، AutoText، خوندي متنونه، ژباړې او د کیبورډ تنظیمات شامل دي. فایل شخصي معلومات لري؛ په خوندي ځای کې یې وساتئ."
+            textSize = 12.5f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
         val actions = LinearLayout(this)
         actions.addView(btn("نوی نوټ") { editor(null) }, LinearLayout.LayoutParams(0, dp(46), 1f))
         actions.addView(btn("بیک‌اپ صادرول") {
