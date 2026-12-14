@@ -11,8 +11,8 @@ android {
         applicationId = "com.sharafzai.keyboard"
         minSdk = 21
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.9.4" // Cursor navigation, privacy safeguards, and expanded offline predictions
+        versionCode = 25
+        versionName = "1.9.5" // Immediate phrase insertion refresh; cursor and privacy safeguards
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
