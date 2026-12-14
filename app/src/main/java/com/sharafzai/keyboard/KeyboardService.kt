@@ -33,6 +33,8 @@ import android.widget.ScrollView
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.provider.Settings
 import android.net.Uri
 import android.util.Log
@@ -68,6 +70,11 @@ class KeyboardService : InputMethodService() {
     private var hapticEnabled = true
     private var soundEnabled = false
     private var keyPreviewEnabled = true
+    private var keySpeechEnabled = false
+    private var keySpeechTts: TextToSpeech? = null
+    private var keySpeechReady = false
+    private var keySpeechLanguage = -1
+    private var lastUnsupportedSpeechLanguage = -1
     private var pendingVoiceText = ""
     private var restoreKeyboardPending = false
     private var clipboardHistoryRegistered = false
@@ -92,6 +99,8 @@ class KeyboardService : InputMethodService() {
             hapticEnabled = prefs.getBoolean("hapticEnabled", true)
             soundEnabled = prefs.getBoolean("soundEnabled", false)
             keyPreviewEnabled = prefs.getBoolean("keyPreviewEnabled", true)
+            keySpeechEnabled = prefs.getBoolean("keySpeechEnabled", false)
+            if (keySpeechEnabled) ensureKeySpeechEngine()
             syncClipboardHistoryListener()
             notifyDhikrSettingsChanged()
             if (isInputViewShown) refreshKeyboard()
@@ -237,6 +246,8 @@ class KeyboardService : InputMethodService() {
         hapticEnabled = prefs.getBoolean("hapticEnabled", true)
         soundEnabled = prefs.getBoolean("soundEnabled", false)
         keyPreviewEnabled = prefs.getBoolean("keyPreviewEnabled", true)
+        keySpeechEnabled = prefs.getBoolean("keySpeechEnabled", false)
+        if (keySpeechEnabled) ensureKeySpeechEngine()
         syncClipboardHistoryListener()
         val voiceFilter = IntentFilter(VoiceInputActivity.ACTION_VOICE_TEXT)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -280,6 +291,10 @@ class KeyboardService : InputMethodService() {
         runCatching { unregisterReceiver(settingsRestoredReceiver) }
         runCatching { unregisterReceiver(restoreKeyboardReceiver) }
         unregisterClipboardHistoryListener()
+        keySpeechTts?.stop()
+        keySpeechTts?.shutdown()
+        keySpeechTts = null
+        keySpeechReady = false
         super.onDestroy()
     }
 
@@ -1359,6 +1374,19 @@ class KeyboardService : InputMethodService() {
             refreshKeyboard()
         }
         parent.addView(soundRow, rowParams(41))
+
+        val speechRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addSpecial(
+            speechRow,
+            if (keySpeechEnabled) "د تورو غږیز لوستل: فعال" else "د تورو غږیز لوستل: بند",
+            1f,
+            38
+        ) { setKeySpeechEnabled(!keySpeechEnabled) }
+        addSpecial(speechRow, "د غږ لوستلو ازموینه", 1f, 38) {
+            if (keySpeechEnabled) speakKeyCharacter(if (language == 2) "A" else if (language == 1) "ب" else "ب")
+            else Toast.makeText(this, "لومړی د تورو غږیز لوستل فعال کړئ", Toast.LENGTH_SHORT).show()
+        }
+        parent.addView(speechRow, rowParams(41))
 
         // The personal dictionary uses the same standalone text-entry Activity
         // and IME-restore lifecycle already used by AutoText and Email settings.
@@ -3027,6 +3055,9 @@ class KeyboardService : InputMethodService() {
             }, 80L)
         }
         if (hapticEnabled) frame.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        if (keySpeechEnabled && output.any { it.isLetter() } && !isSensitiveOrAddressField && !isRestrictedEditorField()) {
+            speakKeyCharacter(output)
+        }
         if (soundEnabled) {
             (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager)
                 .playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD)
@@ -4157,6 +4188,128 @@ class KeyboardService : InputMethodService() {
         )
     }
 
+    private fun setKeySpeechEnabled(enabled: Boolean) {
+        keySpeechEnabled = enabled
+        val saved = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+            .edit().putBoolean("keySpeechEnabled", enabled).commit()
+        if (!saved) {
+            keySpeechEnabled = !enabled
+            Toast.makeText(this, "د غږیز لوستلو تنظیم خوندي نه شو", Toast.LENGTH_LONG).show()
+            refreshKeyboard()
+            return
+        }
+        if (enabled) {
+            ensureKeySpeechEngine()
+            Toast.makeText(
+                this,
+                "د تورو غږیز لوستل فعال شول. د موبایل د غږ کچه هم وګورئ.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            keySpeechTts?.stop()
+            Toast.makeText(this, "د تورو غږیز لوستل بند شول", Toast.LENGTH_SHORT).show()
+        }
+        refreshKeyboard()
+    }
+
+    private fun speechLocaleForKeyboard(): Locale = when (language) {
+        1 -> Locale("ar")
+        2 -> Locale.US
+        3 -> Locale("fa", "AF")
+        else -> Locale("ps", "AF")
+    }
+
+    private fun ensureKeySpeechEngine() {
+        if (!keySpeechEnabled || keySpeechTts != null) return
+        try {
+            keySpeechTts = TextToSpeech(applicationContext) { status ->
+                if (status != TextToSpeech.SUCCESS) {
+                    keySpeechReady = false
+                    keySpeechEnabled = false
+                    getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+                        .edit().putBoolean("keySpeechEnabled", false).apply()
+                    Toast.makeText(
+                        this,
+                        "د موبایل غږیز انجن فعال نه شو؛ کیبورډ عادي کار کوي.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    refreshKeyboard()
+                    return@TextToSpeech
+                }
+                keySpeechTts?.setSpeechRate(1.0f)
+                configureKeySpeechLanguage()
+            }
+        } catch (error: Exception) {
+            keySpeechReady = false
+            keySpeechEnabled = false
+            getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
+                .edit().putBoolean("keySpeechEnabled", false).apply()
+            Log.w("SUNDUS_TTS", "Text-to-speech engine could not be created", error)
+            Toast.makeText(this, "د غږیز لوستلو انجن شتون نه لري؛ کیبورډ عادي کار کوي.", Toast.LENGTH_LONG).show()
+            refreshKeyboard()
+        }
+    }
+
+    private fun configureKeySpeechLanguage(): Boolean {
+        val engine = keySpeechTts ?: return false
+        val locale = speechLocaleForKeyboard()
+        val availability = runCatching { engine.isLanguageAvailable(locale) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        val selectedLocale = if (availability < TextToSpeech.LANG_AVAILABLE && language == 3) {
+            val persianFallback = Locale("fa")
+            if (runCatching { engine.isLanguageAvailable(persianFallback) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE) {
+                persianFallback
+            } else locale
+        } else locale
+        val selectedAvailability = runCatching { engine.isLanguageAvailable(selectedLocale) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (selectedAvailability < TextToSpeech.LANG_AVAILABLE) {
+            keySpeechReady = false
+            keySpeechLanguage = language
+            if (lastUnsupportedSpeechLanguage != language) {
+                lastUnsupportedSpeechLanguage = language
+                val languageName = when (language) {
+                    1 -> "عربي"
+                    2 -> "انګلیسي"
+                    3 -> "دري"
+                    else -> "پښتو"
+                }
+                Toast.makeText(
+                    this,
+                    "د موبایل غږیز انجن د $languageName ژبې ملاتړ نه لري. د انجن ژبنۍ بستې نصب/فعالې کړئ.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return false
+        }
+        val result = runCatching { engine.setLanguage(selectedLocale) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        keySpeechReady = result >= TextToSpeech.LANG_AVAILABLE
+        keySpeechLanguage = language
+        if (!keySpeechReady && lastUnsupportedSpeechLanguage != language) {
+            lastUnsupportedSpeechLanguage = language
+            Toast.makeText(this, "د ټاکل شوې ژبې غږیز ملاتړ شتون نه لري.", Toast.LENGTH_LONG).show()
+        }
+        return keySpeechReady
+    }
+
+    private fun speakKeyCharacter(character: String) {
+        if (!keySpeechEnabled || character.isBlank()) return
+        ensureKeySpeechEngine()
+        val engine = keySpeechTts ?: return
+        if (!keySpeechReady || keySpeechLanguage != language) {
+            if (!configureKeySpeechLanguage()) return
+        }
+        runCatching {
+            engine.speak(
+                character,
+                TextToSpeech.QUEUE_ADD,
+                null,
+                "sundus_key_${SystemClock.uptimeMillis()}"
+            )
+        }.onFailure { Log.w("SUNDUS_TTS", "Key pronunciation failed", it) }
+    }
+
     private fun saveSettings() {
         getSharedPreferences(
             "SharafzaiSettings",
@@ -4172,6 +4325,7 @@ class KeyboardService : InputMethodService() {
             .putBoolean("hapticEnabled", hapticEnabled)
             .putBoolean("soundEnabled", soundEnabled)
             .putBoolean("keyPreviewEnabled", keyPreviewEnabled)
+            .putBoolean("keySpeechEnabled", keySpeechEnabled)
             .apply()
     }
 }
