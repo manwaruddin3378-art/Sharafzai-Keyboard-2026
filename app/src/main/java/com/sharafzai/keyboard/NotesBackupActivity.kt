@@ -144,7 +144,10 @@ class NotesBackupActivity : Activity() {
 
             if (incomingPreferences != null) {
                 val preferences = getSharedPreferences("SharafzaiSettings", MODE_PRIVATE)
-                val previousPreferences = preferences.all.filterKeys { isBackupPreferenceKey(it) }
+                val previousPreferences: Map<String, Any> = preferences.all
+                    .filterKeys { isBackupPreferenceKey(it) }
+                    .mapNotNull { (key, value) -> value?.let { key to it } }
+                    .toMap()
                 if (!replaceBackupPreferences(incomingPreferences)) {
                     if (previousNotes != null) writeAtomic(notesFile, previousNotes) else notesFile.delete()
                     replaceBackupPreferences(previousPreferences)
