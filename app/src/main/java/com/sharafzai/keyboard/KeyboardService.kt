@@ -51,6 +51,7 @@ class KeyboardService : InputMethodService() {
     private var lastShiftTapAt = 0L
     private var themeIndex = 0
     private var keySizeLevel = 1
+    private var lastInputType: Int? = null
     private var suggestionContainer: LinearLayout? = null
     private val predictionWordCache = mutableMapOf<Int, List<String>>()
     private var emojiPanelVisible = false
@@ -592,6 +593,12 @@ class KeyboardService : InputMethodService() {
             restoreKeyboardPending = false
         }
         startDhikrOverlayIfAllowed()
+        // Rebuild only when Android changes the editor type (for example, from
+        // ordinary text to a bank PIN field). This keeps the normal keyboard UI intact.
+        if (lastInputType != info.inputType) {
+            lastInputType = info.inputType
+            refreshKeyboard()
+        }
         if (pendingVoiceText.isNotBlank()) {
             if (isRestrictedEditorField()) {
                 pendingVoiceText = ""
@@ -1035,32 +1042,39 @@ class KeyboardService : InputMethodService() {
         // Secondary tools stay out of the typing surface; use the main app for settings.
 
         if (!emojiPanelVisible && !savedTextsPanelVisible && !symbolsPanelVisible && !settingsPanelVisible && !phrasePanelVisible && !quickActionsVisible) {
-            val nativeNumberRow = when (language) {
-                0 -> pashtoNumbers
-                1 -> arabicNumbers
-                2 -> englishNumbers
-                3 -> dariNumbers
-                else -> dariNumbers
-            }
-            val westernDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-            val numberRow = if (nativeDigitsEnabled || language == 2) nativeNumberRow else {
-                nativeNumberRow.mapIndexed { index, spec ->
-                    if (index < 10) spec.copy(normal = westernDigits[index]) else spec
+            if (isNumericEditorField()) {
+                // Numeric PIN/OTP fields get a dedicated, always-visible keypad.
+                // Use ASCII digits for banking and verification codes regardless of
+                // the selected language or the optional native-digit preference.
+                addNumericEditorPad(content)
+            } else {
+                val nativeNumberRow = when (language) {
+                    0 -> pashtoNumbers
+                    1 -> arabicNumbers
+                    2 -> englishNumbers
+                    3 -> dariNumbers
+                    else -> dariNumbers
                 }
-            }
+                val westernDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+                val numberRow = if (nativeDigitsEnabled || language == 2) nativeNumberRow else {
+                    nativeNumberRow.mapIndexed { index, spec ->
+                        if (index < 10) spec.copy(normal = westernDigits[index]) else spec
+                    }
+                }
 
-            if (numberRowEnabled) addKeyRow(content, numberRow, 37)
+                if (numberRowEnabled) addKeyRow(content, numberRow, 37)
 
-            val rows = when (language) {
-                0 -> pashtoRows
-                1 -> arabicRows
-                2 -> englishRows
-                3 -> dariRows
-                else -> dariRows
-            }
+                val rows = when (language) {
+                    0 -> pashtoRows
+                    1 -> arabicRows
+                    2 -> englishRows
+                    3 -> dariRows
+                    else -> dariRows
+                }
 
-            rows.forEach { row ->
-                addKeyRow(content, row, 42)
+                rows.forEach { row ->
+                    addKeyRow(content, row, 42)
+                }
             }
         }
 
@@ -1760,6 +1774,43 @@ class KeyboardService : InputMethodService() {
         updateSuggestions()
     }
 
+    private fun isNumericEditorField(info: EditorInfo? = currentInputEditorInfo): Boolean {
+        val type = info?.inputType ?: return false
+        val inputClass = type and android.text.InputType.TYPE_MASK_CLASS
+        return inputClass == android.text.InputType.TYPE_CLASS_NUMBER ||
+            inputClass == android.text.InputType.TYPE_CLASS_PHONE ||
+            inputClass == android.text.InputType.TYPE_CLASS_DATETIME
+    }
+
+    private fun addNumericEditorPad(parent: LinearLayout) {
+        listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9")
+        ).forEach { row ->
+            addKeyRow(parent, row.map { k(it) }, 43)
+        }
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val type = currentInputEditorInfo?.inputType ?: 0
+        val flags = type and android.text.InputType.TYPE_MASK_FLAGS
+        val decimalAllowed = (flags and android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0
+        val signedAllowed = (flags and android.text.InputType.TYPE_NUMBER_FLAG_SIGNED) != 0
+        addSpecial(bottomRow, if (decimalAllowed) "." else "", 1f, 43) {
+            if (decimalAllowed) currentInputConnection?.commitText(".", 1)
+        }
+        addSpecial(bottomRow, "0", 1f, 43) {
+            currentInputConnection?.commitText("0", 1)
+            updateSuggestions()
+        }
+        addSpecial(bottomRow, if (signedAllowed) "−" else "", 1f, 43) {
+            if (signedAllowed) currentInputConnection?.commitText("-", 1)
+        }
+        parent.addView(bottomRow, rowParams(44))
+    }
+
     private fun addSymbolsPanel(parent: LinearLayout) {
         // The 123 key opens a real numeric-and-symbol layer. Respect the
         // selected language and the native/English digit setting here too.
@@ -1803,7 +1854,11 @@ class KeyboardService : InputMethodService() {
                 "ﷹ", "☪", "۞", "۩", "ٱ", "۝", "ۖ", "ۗ",
                 "ۚ", "ۙ", "ۛ", "ۜ", "﴿", "﴾", "۟", "۠",
                 "ۡ", "ۢ", "ۣ", "ۤ", "ۥ", "ۦ", "ۧ", "ۨ",
-                "۪", "۫", "۬", "ۭ", "ۮ", "ۯ", "☾", "☽", "٭"
+                "۪", "۫", "۬", "ۭ", "ۮ", "ۯ", "☾", "☽", "٭",
+                "ۘ", "۞", "۩", "۝", "۟", "۠", "ۡ", "ۢ",
+                "ۣ", "ۤ", "ۥ", "ۦ", "ۧ", "ۨ", "۪", "۫",
+                "۬", "ۭ", "ٱ", "﷽", "ﷺ", "ﷻ", "ﷲ", "ؓ",
+                "ؒ", "ؑ", "ؐ", "؈", "؉", "﴿", "﴾", "٭"
             )
             else -> listOf(
                 "@", "#", "$", "%", "&", "*", "+", "=",
