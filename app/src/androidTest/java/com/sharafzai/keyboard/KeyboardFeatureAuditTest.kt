@@ -355,4 +355,44 @@ class KeyboardFeatureAuditTest {
         )
         assertNotNull(privateEditor)
     }
+    @Test
+    fun numericPinEditorShowsWorkingDigitPadWithoutLetterKeys() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        device.executeShellCommand("ime enable $packageName/.KeyboardService")
+        device.wakeUp()
+        runCatching { device.executeShellCommand("wm dismiss-keyguard") }
+        val intent = Intent(instrumentation.targetContext, KeyboardTestActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("numericEditor", true)
+        val activity = instrumentation.startActivitySync(intent) as KeyboardTestActivity
+        var editor: EditText? = null
+        instrumentation.runOnMainSync {
+            editor = activity.findViewById(android.R.id.edit)
+            editor?.requestFocus()
+            editor?.performClick()
+        }
+        assertNotNull("Numeric PIN test editor was not created", editor)
+        val activeEditor = editor!!
+        device.executeShellCommand("ime set $packageName/.KeyboardService")
+        instrumentation.runOnMainSync { activity.requestKeyboardForTest() }
+        assertTrue("SUNDUS keyboard did not appear for the numeric PIN field",
+            device.wait(Until.hasObject(By.textContains("SUNDUS")), 30_000))
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").forEach { digit ->
+            assertNotNull("Numeric keypad digit is missing: $digit",
+                device.wait(Until.findObject(By.text(digit)), 3_000))
+        }
+        assertTrue("Letter keys should be hidden in a numeric PIN field",
+            device.findObject(By.desc("Letter a")) == null &&
+                device.findObject(By.text("q")) == null)
+        listOf("1", "2", "3", "4").forEach { digit ->
+            val key = device.findObject(By.text(digit))
+            assertNotNull("Could not find PIN digit $digit", key)
+            key!!.click()
+            instrumentation.waitForIdleSync()
+        }
+        assertTrue("Numeric keypad did not enter the PIN digits",
+            activeEditor.text.toString().contains("1234"))
+    }
+
 }
