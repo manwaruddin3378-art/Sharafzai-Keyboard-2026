@@ -32,6 +32,11 @@ class KeyboardTestActivity : Activity() {
             if (intent.getBooleanExtra("privateEditor", false)) {
                 imeOptions = imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             }
+            if (intent.getBooleanExtra("numericEditor", false)) {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                setSingleLine(true)
+            }
         }
         setContentView(editor)
         editor.requestFocus()
